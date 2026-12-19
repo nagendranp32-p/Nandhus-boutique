@@ -175,6 +175,8 @@ export default function App() {
       ) : currentView === 'details' && selectedProduct ? (
         <ProductDetails
           product={selectedProduct}
+          allProducts={products}
+          onSelectProduct={handleSelectProduct}
           onBack={() => handleNavigate('home')}
         />
       ) : currentView === 'admin-login' ? (

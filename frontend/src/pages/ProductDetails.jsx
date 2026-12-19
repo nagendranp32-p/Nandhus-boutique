@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle, ShieldCheck, Sparkles, Truck } from 'lucide-react';
+import { ArrowLeft, MessageCircle, ShieldCheck, Sparkles, Truck } from 'lucide-react';
 import CatalogCard from '../components/CatalogCard';
 
 const SHOP_WHATSAPP = '916383433216';
 
-export default function ProductDetails({ product, allProducts, onSelectProduct }) {
+export default function ProductDetails({ product, allProducts = [], onSelectProduct, onBack }) {
   const availableSizes = product?.sizes
     ? product.sizes.split(',').map((s) => s.trim()).filter(Boolean)
     : ['Free Size', 'S', 'M', 'L', 'XL'];
@@ -35,6 +35,24 @@ export default function ProductDetails({ product, allProducts, onSelectProduct }
 
   return (
     <div className="container fade-up">
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to Catalog"
+          className="pill"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            marginBottom: 16,
+            padding: '8px 14px',
+          }}
+        >
+          <ArrowLeft size={16} /> Back
+        </button>
+      )}
+
       <div className="details-layout">
         <div className="details-img-box">
           <span className="category-tag">{product.category}</span>
@@ -109,7 +127,7 @@ export default function ProductDetails({ product, allProducts, onSelectProduct }
                 key={item.id}
                 product={item}
                 onSelect={() => {
-                  onSelectProduct(item);
+                  if (onSelectProduct) onSelectProduct(item);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
               />
