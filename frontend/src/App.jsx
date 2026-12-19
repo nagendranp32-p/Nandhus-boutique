@@ -1,13 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import BrandSplash from './components/BrandSplash';
+import LoadingScreen from './components/LoadingScreen';
 import Navbar from './components/Navbar';
-import HeroBanner from './components/HeroBanner';
-import ProductCard from './components/ProductCard';
-import AdminModal from './components/AdminModal';
-import Footer from './components/Footer';
+import MenuDrawer from './components/MenuDrawer';
+import Home from './pages/Home';
+import ProductDetails from './pages/ProductDetails';
+import AdminLogin from './pages/AdminLogin';
+import AdminDashboard from './pages/AdminDashboard';
+import SalesDetails from './pages/SalesDetails';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
 const CACHE_KEY = 'nandhus_products_cache_v1';
+
+const api = axios.create({
+  baseURL: API_URL,
+  timeout: 25000,
+});
 
 export default function App() {
   const [products, setProducts] = useState(() => {
@@ -18,10 +27,21 @@ export default function App() {
       return [];
     }
   });
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(() => !localStorage.getItem(CACHE_KEY));
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
+
+  const [loading, setLoading] = useState(() => {
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      return !cached || JSON.parse(cached).length === 0;
+    } catch {
+      return true;
+    }
+  });
+
+  const [showSplash, setShowSplash] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [currentView, setCurrentView] = useState('home'); // 'home' | 'details' | 'admin-login' | 'admin' | 'sales'
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [isAdminAuthed, setIsAdminAuthed] = useState(false);
 
   const syncProducts = useCallback((updater) => {
     setProducts((prev) => {
@@ -37,7 +57,7 @@ export default function App() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const res = await axios.get(`${API_URL}/products`);
+      const res = await api.get('/products');
       const list = Array.isArray(res.data) ? res.data : [];
       syncProducts(list);
     } catch (err) {
@@ -51,109 +71,127 @@ export default function App() {
     fetchProducts();
   }, [fetchProducts]);
 
-  // Instant optimistic delete (0ms UI removal)
-  const handleDeleteProduct = async (id) => {
-    const backup = products;
-    syncProducts((prev) => prev.filter((item) => item.id !== id));
+  const handleSelectProduct = useCallback((product) => {
+    setSelectedProduct(product);
+    setCurrentView('details');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
-    try {
-      await axios.delete(`${API_URL}/products/${id}`);
-    } catch (err) {
-      console.error('Delete failed, restoring item:', err);
-      syncProducts(backup);
-      alert('Delete failed. Please check your connection.');
-    }
-  };
+  // 0ms Instant Optimistic Delete
+  const handleDeleteProduct = useCallback(
+    async (id) => {
+      let deletedItem = null;
+      let deletedIndex = -1;
 
-  // Instant product addition without full page reload
-  const handleProductAdded = (newProduct) => {
-    if (newProduct && newProduct.id) {
-      syncProducts((prev) => [newProduct, ...prev]);
-    } else {
-      fetchProducts();
-    }
-  };
+      syncProducts((prev) => {
+        deletedIndex = prev.findIndex((item) => item.id === id);
+        if (deletedIndex !== -1) deletedItem = prev[deletedIndex];
+        return prev.filter((item) => item.id !== id);
+      });
 
-  const categories = ['All', ...new Set(products.map((p) => p.category).filter(Boolean))];
+      try {
+        await api.delete(`/products/${id}`);
+      } catch (err) {
+        console.error('Delete failed, restoring item:', err);
+        if (deletedItem) {
+          syncProducts((prev) => {
+            const restored = [...prev];
+            restored.splice(Math.max(0, deletedIndex), 0, deletedItem);
+            return restored;
+          });
+        }
+        alert('Delete failed. Please check your connection.');
+      }
+    },
+    [syncProducts]
+  );
 
-  const filteredProducts = products.filter((p) => {
-    const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
-    const q = searchQuery.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      p.name?.toLowerCase().includes(q) ||
-      p.category?.toLowerCase().includes(q) ||
-      p.description?.toLowerCase().includes(q);
-    return matchesCat && matchesSearch;
-  });
+  // 0ms Instant Add / Update
+  const handleProductSaved = useCallback(
+    (savedProduct) => {
+      if (savedProduct && savedProduct.id) {
+        syncProducts((prev) => {
+          const exists = prev.some((p) => p.id === savedProduct.id);
+          return exists
+            ? prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+            : [savedProduct, ...prev];
+        });
+      } else {
+        fetchProducts();
+      }
+    },
+    [syncProducts, fetchProducts]
+  );
+
+  const handleNavigate = useCallback(
+    (view) => {
+      setMenuOpen(false);
+      if (view === 'admin' && !isAdminAuthed) {
+        setCurrentView('admin-login');
+      } else {
+        setCurrentView(view);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [isAdminAuthed]
+  );
+
+  if (showSplash) {
+    return <BrandSplash onFinish={() => setShowSplash(false)} />;
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-stone-50 text-stone-900">
+    <div className="app-shell">
       <Navbar
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onOpenAdmin={() => setIsAdminOpen(true)}
+        currentView={currentView}
+        onNavigate={handleNavigate}
+        onOpenMenu={() => setMenuOpen(true)}
       />
 
-      <HeroBanner onSelectCategory={setSelectedCategory} />
+      <MenuDrawer
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onNavigate={handleNavigate}
+        isAdminAuthed={isAdminAuthed}
+      />
 
-      <main id="catalog-section" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">
-              Curated Boutique Collection
-            </h2>
-            <p className="text-stone-500 text-sm mt-1">
-              Handpicked luxury wear • Order directly on WhatsApp
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 sm:pb-0">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
-                  selectedCategory === cat
-                    ? 'bg-stone-900 text-amber-300 shadow-sm'
-                    : 'bg-white text-stone-600 border border-stone-200 hover:border-amber-400'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="bg-white rounded-2xl h-96 animate-pulse border border-stone-200" />
-            ))}
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-2xl border border-stone-200">
-            <p className="text-stone-500 text-base">No designs found matching your selection.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
-      </main>
-
-      <Footer />
-
-      {isAdminOpen && (
-        <AdminModal
-          isOpen={isAdminOpen}
-          onClose={() => setIsAdminOpen(false)}
+      {loading && products.length === 0 ? (
+        <LoadingScreen />
+      ) : currentView === 'details' && selectedProduct ? (
+        <ProductDetails
+          product={selectedProduct}
+          onBack={() => handleNavigate('home')}
+        />
+      ) : currentView === 'admin-login' ? (
+        <AdminLogin
+          onSuccess={() => {
+            setIsAdminAuthed(true);
+            setCurrentView('admin');
+          }}
+          onCancel={() => handleNavigate('home')}
+        />
+      ) : currentView === 'admin' && isAdminAuthed ? (
+        <AdminDashboard
           products={products}
-          onProductAdded={handleProductAdded}
+          onProductSaved={handleProductSaved}
           onDeleteProduct={handleDeleteProduct}
           onRefresh={fetchProducts}
+          onOpenSales={() => handleNavigate('sales')}
+          onLogout={() => {
+            setIsAdminAuthed(false);
+            handleNavigate('home');
+          }}
+        />
+      ) : currentView === 'sales' && isAdminAuthed ? (
+        <SalesDetails
+          products={products}
+          onBack={() => handleNavigate('admin')}
+        />
+      ) : (
+        <Home
+          products={products}
+          loading={loading}
+          onSelectProduct={handleSelectProduct}
         />
       )}
     </div>
