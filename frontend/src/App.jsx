@@ -136,6 +136,18 @@ export default function App() {
     [isAdminAuthed]
   );
 
+  const handleOpenMenu = useCallback(() => {
+    setMenuOpen(true);
+  }, []);
+
+  const handleToggleMenu = useCallback(() => {
+    setMenuOpen((prev) => !prev);
+  }, []);
+
+  const handleCloseMenu = useCallback(() => {
+    setMenuOpen(false);
+  }, []);
+
   if (showSplash) {
     return <BrandSplash onFinish={() => setShowSplash(false)} />;
   }
@@ -145,12 +157,15 @@ export default function App() {
       <Navbar
         currentView={currentView}
         onNavigate={handleNavigate}
-        onOpenMenu={() => setMenuOpen(true)}
+        onOpenMenu={handleOpenMenu}
+        onMenuClick={handleOpenMenu}
+        onToggleMenu={handleToggleMenu}
       />
 
       <MenuDrawer
+        isOpen={menuOpen}
         open={menuOpen}
-        onClose={() => setMenuOpen(false)}
+        onClose={handleCloseMenu}
         onNavigate={handleNavigate}
         isAdminAuthed={isAdminAuthed}
       />
