@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, ShieldCheck, Sparkles, Truck } from 'lucide-react';
 import CatalogCard from '../components/CatalogCard';
 
-const SHOP_WHATSAPP = '919360219967';
+const SHOP_WHATSAPP = '916383433216';
 
 export default function ProductDetails({ product, allProducts, onSelectProduct }) {
   const availableSizes = product?.sizes
