@@ -192,6 +192,7 @@ export default function App() {
           onDeleteProduct={handleDeleteProduct}
           onRefresh={fetchProducts}
           onOpenSales={() => handleNavigate('sales')}
+          onBack={() => handleNavigate('home')}
           onLogout={() => {
             setIsAdminAuthed(false);
             handleNavigate('home');

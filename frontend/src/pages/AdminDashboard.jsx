@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { UploadCloud, Trash2, LogOut, ImagePlus, BarChart3 } from 'lucide-react';
+import { UploadCloud, Trash2, LogOut, ImagePlus, BarChart3, ArrowLeft } from 'lucide-react';
 import { fetchProducts, uploadProduct, deleteProduct } from '../services/api';
 import SalesDetails from './SalesDetails';
 
 const AVAILABLE_SIZES = ['Free Size', 'S', 'M', 'L', 'XL', 'XXL'];
 
-export default function AdminDashboard({ onLogout }) {
+export default function AdminDashboard({
+  products: parentProducts,
+  onProductSaved,
+  onDeleteProduct,
+  onRefresh,
+  onBack,
+  onLogout,
+}) {
   const [activeTab, setActiveTab] = useState('catalog');
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(parentProducts || []);
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Silk Sarees');
   const [price, setPrice] = useState('');
@@ -19,7 +26,18 @@ export default function AdminDashboard({ onLogout }) {
 
   const fileInputRef = useRef(null);
 
+  // Keep Admin list in sync with App.jsx products
+  useEffect(() => {
+    if (Array.isArray(parentProducts)) {
+      setProducts(parentProducts);
+    }
+  }, [parentProducts]);
+
   const loadCatalogs = () => {
+    if (onRefresh) {
+      onRefresh();
+      return;
+    }
     fetchProducts().then((res) => setProducts(res.data)).catch(console.error);
   };
 
@@ -59,14 +77,23 @@ export default function AdminDashboard({ onLogout }) {
 
     setUploading(true);
     try {
-      await uploadProduct(formData);
+      const res = await uploadProduct(formData);
+      const created = res?.data;
+
+      // Instant UI update in both AdminDashboard & Home catalog (0ms)
+      if (created && created.id) {
+        setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+        if (onProductSaved) onProductSaved(created);
+      } else {
+        loadCatalogs();
+      }
+
       setName('');
       setPrice('');
       setSelectedSizes(['Free Size']);
       setDescription('');
       setImageFile(null);
       setPreview('');
-      loadCatalogs();
       alert('Catalog uploaded successfully!');
     } catch {
       alert('Upload failed. Check backend connection.');
@@ -77,8 +104,14 @@ export default function AdminDashboard({ onLogout }) {
 
   const handleDelete = async (id, title) => {
     if (window.confirm(`Delete "${title}" from boutique catalog?`)) {
-      await deleteProduct(id);
-      loadCatalogs();
+      // Instant UI removal in both AdminDashboard & Home catalog
+      setProducts((prev) => prev.filter((item) => item.id !== id));
+      if (onDeleteProduct) {
+        await onDeleteProduct(id);
+      } else {
+        await deleteProduct(id);
+        loadCatalogs();
+      }
     }
   };
 
@@ -86,9 +119,22 @@ export default function AdminDashboard({ onLogout }) {
     <div className="container">
       {/* Top Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-        <h1 className="serif-title" style={{ fontSize: '1.8rem' }}>
-          Admin Panel
-        </h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to Home"
+              className="pill"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 8, borderRadius: '50%' }}
+            >
+              <ArrowLeft size={18} />
+            </button>
+          )}
+          <h1 className="serif-title" style={{ fontSize: '1.8rem' }}>
+            Admin Panel
+          </h1>
+        </div>
         <button className="btn-danger" onClick={onLogout}>
           <LogOut size={16} /> Log Out
         </button>
